@@ -17,7 +17,6 @@ return {
     'npm i -g yaml-language-server',
     'npm install -g @vlabo/cspell-lsp',
     'brew install rust-analyzer',
-    'brew install marksman',
   },
   config = function()
     require('plugins.lsp.mason')()

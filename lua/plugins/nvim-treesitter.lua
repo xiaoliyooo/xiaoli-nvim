@@ -5,7 +5,7 @@ return {
   branch = 'main',
   lazy = false,
   build = {
-    'brew install tree-sitter-cli',
+    'npm install -g tree-sitter-cli',
     ':TSUpdate',
   },
   enabled = true,
