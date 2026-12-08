@@ -76,7 +76,7 @@ local terminal_configs = {
         bmap('<C-f>', [[<C-\><C-n><cmd>lua require('helper.tmux-flash').flash_pick()<CR>]], 'Tmux Flash 字符跳转')
         bmap('<C-g>', [[<C-\><C-n><cmd>lua require('helper.tmux-flash').flash_line()<CR>]], 'Tmux Flash 行首跳转')
         bmap(
-          '<C-,>',
+          "<C-'>",
           [[<cmd>lua require('helper.tmux-flash').open_pane_scrollback()<CR>]],
           'Tmux 分屏会话热交换'
         )

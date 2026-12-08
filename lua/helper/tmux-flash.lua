@@ -401,7 +401,7 @@ function M.scroll_app(lhs)
   end
 end
 
--- <C-,> 基于 tmux swap-pane 将当前分屏与极简会话 Neovim 真分屏原地热交换
+-- <C-'> 基于 tmux swap-pane 将当前分屏与极简会话 Neovim 真分屏原地热交换
 function M.open_pane_scrollback()
   auto_keyboard.auto_switch_abc()
 
@@ -449,7 +449,7 @@ function M.open_pane_scrollback()
     target_file = tmpfile
   end
 
-  -- 查看分屏内的 <C-f> / <C-g> / <C-,> 会被外层 nvim 终端截获，这里无需再映射
+  -- 查看分屏内的 <C-f> / <C-g> / <C-'> 会被外层 nvim 终端截获，这里无需再映射
   local init_lua = 'vim.api.nvim_create_autocmd("UIEnter", { once = true, callback = vim.schedule_wrap(function() '
     .. 'vim.o.showtabline = 0; vim.o.laststatus = 0; '
     .. 'vim.wo.number = false; vim.wo.relativenumber = false; vim.wo.signcolumn = "no"; '

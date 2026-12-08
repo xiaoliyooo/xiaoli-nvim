@@ -25,24 +25,59 @@ local function match_agent_argv(argv)
     return 'agy', argv:match('%-%-conversation[=%s]+([%w%-_]+)')
   elseif s:find('[%s/]opencode%s') then
     return 'opencode', argv:match('%-%-session[=%s]+([%w%-_]+)') or argv:match('%s%-s%s+([%w%-_]+)')
-  elseif s:find('[%s/]claude%s') then
-    return 'claude', argv:match('%-%-resume[=%s]+([%w%-_]+)') or argv:match('%s%-r%s+([%w%-_]+)')
+  end
+end
+
+-- 注册记录必须属于这个分屏里仍在运行的进程；不匹配时宁可看滚屏。
+local function claude_session(pid, started, pane_id, argv)
+  local root = vim.env.CLAUDE_CONFIG_DIR or (vim.env.HOME .. '/.claude')
+  local f = io.open(root .. '/sessions/' .. pid .. '.json', 'r')
+  if not f then
+    return argv:match('%s%-%-session%-id[=%s]+([%w_-]+)')
+      or argv:match('%s%-%-resume[=%s]+([%w_-]+)')
+      or argv:match('%s%-r%s+([%w_-]+)')
+  end
+  local ok, r = pcall(vim.json.decode, f:read('*a'))
+  f:close()
+  if
+    ok
+    and type(r) == 'table'
+    and r.pid == tonumber(pid)
+    and (not r.procStart or r.procStart == started)
+    and type(r.tmux) == 'string'
+    and r.tmux:match('%.(%%%d+)$') == pane_id
+    and type(r.sessionId) == 'string'
+  then
+    return r.sessionId:match('^[%w_-]+$')
   end
 end
 
 -- 优先按分屏 tty 上的进程命令行识别，失败时退回 pane_current_command
 local function detect_agent(pane)
   local tty = pane.tty:gsub('^/dev/', '')
-  if tty ~= '' then
-    local res = vim.system({ 'ps', '-t', tty, '-o', 'args=' }, { text = true }):wait()
-    if res.code == 0 and res.stdout then
-      for line in res.stdout:gmatch('[^\r\n]+') do
-        local agent, sid = match_agent_argv(line)
-        if agent then
-          return agent, sid
+  if tty == '' then
+    return match_agent_argv(pane.cmd)
+  end
+  -- Claude 的 procStart 使用英文 UTC 时间，不能依赖本机语言和时区。
+  local args = { 'ps', '-ww', '-t', tty, '-o', 'pid=,stat=,lstart=,args=' }
+  local res = vim.system(args, { text = true, env = { LC_ALL = 'C', TZ = 'UTC' } }):wait()
+  local agent, sid
+  for line in (res.stdout or ''):gmatch('[^\r\n]+') do
+    local pid, stat, started, argv = line:match('^%s*(%d+)%s+(%S+)%s+(.-%d%d:%d%d:%d%d%s+%d%d%d%d)%s+(.+)$')
+    if pid and stat:find('+', 1, true) then
+      local cmd = vim.fs.basename(argv:match('^%S+'))
+      if cmd == 'claude' then
+        if agent == 'claude' then
+          return nil
         end
+        agent, sid = 'claude', claude_session(pid, started, pane.id, argv)
+      elseif not agent then
+        agent, sid = match_agent_argv(argv)
       end
     end
+  end
+  if agent then
+    return agent, sid
   end
   return match_agent_argv(pane.cmd)
 end
@@ -125,7 +160,7 @@ end
 --- 返回 (exported_md_path, nil) 或 (nil, fallback_lines)
 function M.resolve_for_pane(pane, screen_lines)
   local agent, explicit_id = detect_agent(pane)
-  if not agent then
+  if not agent or (agent == 'claude' and not explicit_id) then
     return nil
   end
 
@@ -135,7 +170,7 @@ function M.resolve_for_pane(pane, screen_lines)
   local dir = cache_root .. '/' .. agent
   if explicit_id then
     local hit = vim.fn.glob(dir .. '/*__' .. explicit_id .. '.md', true, true)[1]
-    if hit then
+    if hit or agent == 'claude' then
       return hit, nil
     end
   end
