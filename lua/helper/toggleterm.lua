@@ -29,6 +29,15 @@ local function tmux_command()
   return string.format('tmux new-session -A -s %s -c %s', vim.fn.shellescape(session), vim.fn.shellescape(dir))
 end
 
+-- LazyGit 复用终端时可能保留横向偏移，只恢复左边界，不移动光标。
+local function align_lazygit(win)
+  vim.api.nvim_win_call(win, function()
+    if vim.fn.winsaveview().leftcol ~= 0 then
+      vim.fn.winrestview({ leftcol = 0 })
+    end
+  end)
+end
+
 -- 终端配置表
 local terminal_configs = {
   lazygit = {
@@ -50,7 +59,11 @@ local terminal_configs = {
       close_on_exit = true,
       on_open = function(term)
         vim.schedule(function()
-          if vim.api.nvim_get_current_win() == term.window and vim.api.nvim_get_mode().mode ~= 't' then
+          if vim.api.nvim_get_current_win() ~= term.window then
+            return
+          end
+          align_lazygit(term.window)
+          if vim.api.nvim_get_mode().mode ~= 't' then
             vim.cmd('startinsert')
           end
         end)
@@ -256,6 +269,21 @@ end
 function M.setup_resize_autocmd()
   local group = vim.api.nvim_create_augroup('ToggleTermResize', { clear = true })
 
+  -- PTY 异步重绘可能发生在 on_open 之后，只校正 LazyGit 终端模式下的横向滚动。
+  vim.api.nvim_create_autocmd('WinScrolled', {
+    group = group,
+    callback = function()
+      local term = _G.terminal_instances.lazygit
+      if not term or term.window ~= vim.api.nvim_get_current_win() or vim.fn.mode() ~= 't' then
+        return
+      end
+      local delta = vim.v.event[tostring(term.window)]
+      if delta and delta.leftcol > 0 then
+        align_lazygit(term.window)
+      end
+    end,
+  })
+
   vim.api.nvim_create_autocmd('VimResized', {
     group = group,
     callback = function()
@@ -269,11 +297,7 @@ function M.setup_resize_autocmd()
             local height = vim.api.nvim_win_get_height(term.window)
             pcall(vim.fn.jobresize, term.job_id, width, height)
             pcall(vim.api.nvim_chan_send, term.job_id, 'R')
-            vim.api.nvim_win_call(term.window, function()
-              local view = vim.fn.winsaveview()
-              view.leftcol = 0
-              vim.fn.winrestview(view)
-            end)
+            align_lazygit(term.window)
           end
         end
       end
