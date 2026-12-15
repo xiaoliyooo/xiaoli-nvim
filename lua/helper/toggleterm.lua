@@ -84,7 +84,7 @@ local terminal_configs = {
         for _, lhs in ipairs({ '<D-u>', '<D-d>' }) do
           vim.keymap.set('t', lhs, function()
             require('helper.tmux-flash').scroll_app(lhs)
-          end, { buffer = term.bufnr, desc = 'Tmux 全屏应用滚动' })
+          end, { buffer = term.bufnr, desc = 'Tmux 当前分屏滚动' })
         end
       end,
     },

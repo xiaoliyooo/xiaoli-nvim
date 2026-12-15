@@ -17,30 +17,27 @@ local PANE_FMT = '#{pane_id}\t#{pane_active}\t#{pane_left}\t#{pane_top}\t#{pane_
   .. '\t#{status}\t#{status-position}\t#{window_offset_x}\t#{window_offset_y}'
   .. '\t#{pane_in_mode}\t#{scroll_position}\t#{pane_current_command}\t#{pane_tty}'
   .. '\t#{pane_current_path}\t#{session_name}\t#{@origin_pane}\t#{@view_tmpfile}'
-  .. '\t#{alternate_on}\t#{mouse_sgr_flag}'
 
--- nvim 终端的 pty 就是 tmux client 的 tty，据此定位 client 当前所在窗口的全部分屏
-local function resolve_tmux_window_panes(term_buf)
+-- nvim 终端的 pty 就是 tmux client 的 tty，据此查询该客户端的当前窗口或分屏。
+local function client_info(term_buf, fmt)
   local job_id = vim.b[term_buf].terminal_job_id
   local info = job_id and vim.api.nvim_get_chan_info(job_id) or {}
   local pty = (info.pty or ''):gsub('^/dev/', '')
   if pty == '' then
-    return nil, nil
+    return
   end
 
-  local clients = tmux('list-clients', '-F', '#{client_tty}\t#{window_id}')
-  if not clients then
-    return nil, nil
-  end
-
-  local win_id
+  local clients = tmux('list-clients', '-F', '#{client_tty}\t' .. fmt) or ''
   for line in clients:gmatch('[^\r\n]+') do
-    local tty, id = line:match('^(.-)\t(.*)$')
+    local tty, value = line:match('^(.-)\t(.*)$')
     if tty and tty:gsub('^/dev/', '') == pty then
-      win_id = id
-      break
+      return value
     end
   end
+end
+
+local function resolve_tmux_window_panes(term_buf)
+  local win_id = client_info(term_buf, '#{window_id}')
 
   local raw = win_id and tmux('list-panes', '-t', win_id, '-F', PANE_FMT)
   if not raw then
@@ -69,8 +66,6 @@ local function resolve_tmux_window_panes(term_buf)
       session = p[16] or '',
       origin_pane = p[17] or '',
       view_tmpfile = p[18] or '',
-      alt_on = p[19] == '1',
-      mouse_sgr = p[20] == '1',
     }
     table.insert(panes, pane)
     if pane.active then
@@ -386,18 +381,32 @@ local SCROLL_ACTIONS = {
   ['<D-d>'] = { wheel = 65, key = 'Down' },
 }
 
--- 终端模式 <D-u>/<D-d> 滚动当前分屏内的全屏应用（Claude Code / opencode / agy）
+-- list-clients 已包含当前分屏的状态，连续滚动时无需再遍历窗口内所有分屏。
+local SCROLL_FMT = '#{pane_id}\t#{pane_mode}\t#{alternate_on}\t#{history_size}'
+  .. '\t#{&&:#{mouse_any_flag},#{mouse_sgr_flag}}\t#{pane_width}\t#{pane_height}'
+
 function M.scroll_app(lhs)
-  local _, pane = resolve_tmux_window_panes(vim.api.nvim_get_current_buf())
-  if not pane or not pane.alt_on then
+  local action = SCROLL_ACTIONS[lhs]
+  local info = client_info(vim.api.nvim_get_current_buf(), SCROLL_FMT)
+  if not info or not action then
     return
   end
-  local action = SCROLL_ACTIONS[lhs]
-  if pane.mouse_sgr then
-    local seq = ('\27[<%d;%d;%dM'):format(action.wheel, math.floor(pane.width / 2) + 1, math.floor(pane.height / 2) + 1)
-    tmux('send-keys', '-t', pane.id, '-l', seq:rep(SCROLL_TIMES))
-  else
-    tmux('send-keys', '-t', pane.id, '-N', tostring(SCROLL_TIMES), action.key)
+  local id, mode, alt, history, mouse, width, height = unpack(vim.split(info, '\t', { plain = true }))
+  if not id:match('^%%%d+$') or (mode ~= '' and mode ~= 'copy-mode') then
+    return
+  end
+
+  local count = tostring(SCROLL_TIMES)
+  if mode == 'copy-mode' then
+    tmux('send-keys', '-t', id, '-X', '-N', count, 'scroll-' .. action.key:lower())
+  elseif mouse == '1' then
+    local seq = ('\27[<%d;%d;%dM'):format(action.wheel, math.floor(width / 2) + 1, math.floor(height / 2) + 1)
+    tmux('send-keys', '-t', id, '-l', seq:rep(SCROLL_TIMES))
+  elseif alt == '1' then
+    tmux('send-keys', '-t', id, '-N', count, action.key)
+  elseif action.key == 'Up' and (tonumber(history) or 0) > 0 then
+    -- 普通终端只滚动历史，不向 Shell 输入字符；回到底部自动退出复制模式。
+    tmux('copy-mode', '-e', '-t', id, ';', 'send-keys', '-t', id, '-X', '-N', count, 'scroll-up')
   end
 end
 
