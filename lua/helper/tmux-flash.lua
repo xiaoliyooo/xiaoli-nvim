@@ -1,4 +1,5 @@
 local M = {}
+local client = require('helper.tmux-client')
 
 local auto_keyboard = require('helper.auto-keyboard-layout')
 
@@ -11,68 +12,6 @@ end
 local function capture_lines(...)
   local out, err = tmux('capture-pane', '-J', '-p', ...)
   return out and vim.split(out:gsub('\r?\n$', ''), '\n', { plain = true }) or nil, err
-end
-
-local PANE_FMT = '#{pane_id}\t#{pane_active}\t#{pane_left}\t#{pane_top}\t#{pane_width}\t#{pane_height}'
-  .. '\t#{status}\t#{status-position}\t#{window_offset_x}\t#{window_offset_y}'
-  .. '\t#{pane_in_mode}\t#{scroll_position}\t#{pane_current_command}\t#{pane_tty}'
-  .. '\t#{pane_current_path}\t#{session_name}\t#{@origin_pane}\t#{@view_tmpfile}'
-
--- nvim 终端的 pty 就是 tmux client 的 tty，据此查询该客户端的当前窗口或分屏。
-local function client_info(term_buf, fmt)
-  local job_id = vim.b[term_buf].terminal_job_id
-  local info = job_id and vim.api.nvim_get_chan_info(job_id) or {}
-  local pty = (info.pty or ''):gsub('^/dev/', '')
-  if pty == '' then
-    return
-  end
-
-  local clients = tmux('list-clients', '-F', '#{client_tty}\t' .. fmt) or ''
-  for line in clients:gmatch('[^\r\n]+') do
-    local tty, value = line:match('^(.-)\t(.*)$')
-    if tty and tty:gsub('^/dev/', '') == pty then
-      return value
-    end
-  end
-end
-
-local function resolve_tmux_window_panes(term_buf)
-  local win_id = client_info(term_buf, '#{window_id}')
-
-  local raw = win_id and tmux('list-panes', '-t', win_id, '-F', PANE_FMT)
-  if not raw then
-    return nil, nil
-  end
-
-  local panes, active = {}, nil
-  for line in raw:gmatch('[^\r\n]+') do
-    local p = vim.split(line, '\t', { plain = true })
-    local pane = {
-      id = p[1],
-      active = p[2] == '1',
-      left = tonumber(p[3]) or 0,
-      top = tonumber(p[4]) or 0,
-      width = tonumber(p[5]) or 80,
-      height = tonumber(p[6]) or 24,
-      status = p[7] or 'on',
-      status_pos = p[8] or 'bottom',
-      win_offset_x = tonumber(p[9]) or 0,
-      win_offset_y = tonumber(p[10]) or 0,
-      in_mode = (tonumber(p[11]) or 0) > 0,
-      scroll_pos = tonumber(p[12]) or 0,
-      cmd = p[13] or '',
-      tty = p[14] or '',
-      cwd = p[15] or '',
-      session = p[16] or '',
-      origin_pane = p[17] or '',
-      view_tmpfile = p[18] or '',
-    }
-    table.insert(panes, pane)
-    if pane.active then
-      active = pane
-    end
-  end
-  return (#panes > 0 and panes or nil), (active or panes[1])
 end
 
 local function get_pane_geometry(term_win, pane)
@@ -160,7 +99,7 @@ local function open_all_panes_and_flash(flash_opts)
   auto_keyboard.auto_switch_abc()
 
   local term_win = vim.api.nvim_get_current_win()
-  local panes = resolve_tmux_window_panes(vim.api.nvim_get_current_buf())
+  local panes = client.panes(vim.api.nvim_get_current_buf())
   local targets = {}
 
   for _, p in ipairs(panes or {}) do
@@ -352,7 +291,7 @@ function M.focus_pane()
 
   local term_win = vim.api.nvim_get_current_win()
   local term_buf = vim.api.nvim_get_current_buf()
-  local panes = resolve_tmux_window_panes(term_buf)
+  local panes = client.panes(term_buf)
   if not panes or #panes < 2 then
     return
   end
@@ -387,7 +326,7 @@ local SCROLL_FMT = '#{pane_id}\t#{pane_mode}\t#{alternate_on}\t#{history_size}'
 
 function M.scroll_app(lhs)
   local action = SCROLL_ACTIONS[lhs]
-  local info = client_info(vim.api.nvim_get_current_buf(), SCROLL_FMT)
+  local info = client.info(vim.api.nvim_get_current_buf(), SCROLL_FMT)
   if not info or not action then
     return
   end
@@ -414,7 +353,7 @@ end
 function M.open_pane_scrollback()
   auto_keyboard.auto_switch_abc()
 
-  local _, pane = resolve_tmux_window_panes(vim.api.nvim_get_current_buf())
+  local _, pane = client.panes(vim.api.nvim_get_current_buf())
   if not pane then
     vim.notify('未检测到活跃的 Tmux 分屏', vim.log.levels.WARN, { title = 'Tmux Session View' })
     return

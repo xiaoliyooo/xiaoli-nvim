@@ -83,6 +83,7 @@ local terminal_configs = {
         end,
       },
       on_open = function(term)
+        require('helper.musicfox-pane').attach(term.bufnr)
         local function bmap(lhs, rhs, desc)
           vim.keymap.set({ 't', 'n' }, lhs, rhs, { buffer = term.bufnr, noremap = true, silent = true, desc = desc })
         end

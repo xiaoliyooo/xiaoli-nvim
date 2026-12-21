@@ -10,6 +10,9 @@ return {
       require('toggleterm').setup({
         direction = 'float',
         persist_mode = false,
+        on_create = function(term)
+          require('helper.terminal-images').attach(term.bufnr)
+        end,
         float_opts = {
           border = 'double',
         },
