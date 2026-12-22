@@ -90,11 +90,26 @@ local terminal_configs = {
         bmap('<C-f>', [[<C-\><C-n><cmd>lua require('helper.tmux-flash').flash_pick()<CR>]], 'Tmux Flash 字符跳转')
         bmap('<C-g>', [[<C-\><C-n><cmd>lua require('helper.tmux-flash').flash_line()<CR>]], 'Tmux Flash 行首跳转')
         bmap(
-          "<C-'>",
+          '<C-\'>',
           [[<cmd>lua require('helper.tmux-flash').open_pane_scrollback()<CR>]],
           'Tmux 分屏会话热交换'
         )
         bmap('<C-;>', [[<cmd>lua require('helper.tmux-flash').focus_pane()<CR>]], 'Tmux 分屏标签聚焦')
+        -- Neovim 终端会把 ⌘P / ⌘⇧F 变成 p / F，只给前台 Yazi 发完整的 Kitty 键码
+        local tmux = require('helper.tmux-client')
+        local function yazi_key(lhs, seq, desc)
+          vim.keymap.set('t', lhs, function()
+            local info = tmux.info(term.bufnr, '#{pane_current_command}:#{pane_in_mode}:#{pane_id}')
+            local pane = info and info:match('^yazi:0:(%%%d+)$')
+            if not pane then
+              return lhs
+            end
+            tmux.reply(pane, 'yazi', seq)
+            return ''
+          end, { buffer = term.bufnr, expr = true, desc = desc })
+        end
+        yazi_key('<D-p>', '\27[112;9u', 'Yazi 按名称搜索')
+        yazi_key('<D-S-f>', '\27[102:70;10u', 'Yazi 按内容搜索')
         for _, lhs in ipairs({ '<D-u>', '<D-d>' }) do
           vim.keymap.set('t', lhs, function()
             require('helper.tmux-flash').scroll_app(lhs)
