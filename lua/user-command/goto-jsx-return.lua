@@ -165,9 +165,9 @@ local function jump_to_current()
 end
 
 local function clear_nav_keymaps(bufnr)
-  pcall(vim.keymap.del, 'n', 'n', { buffer = bufnr })
-  pcall(vim.keymap.del, 'n', 'N', { buffer = bufnr })
-  pcall(vim.keymap.del, 'n', '<Esc>', { buffer = bufnr })
+  pcall(vim.keymap.del, 'n', 'n', { buf = bufnr })
+  pcall(vim.keymap.del, 'n', 'N', { buf = bufnr })
+  pcall(vim.keymap.del, 'n', '<Esc>', { buf = bufnr })
 end
 
 local function exit_nav_mode()
@@ -224,7 +224,7 @@ local function goto_prev()
 end
 
 local function setup_nav_keymaps(bufnr)
-  local opts = { buffer = bufnr, nowait = true, silent = true }
+  local opts = { buf = bufnr, nowait = true, silent = true }
   vim.keymap.set('n', 'n', goto_next, opts)
   vim.keymap.set('n', 'N', goto_prev, opts)
   vim.keymap.set('n', '<Esc>', exit_nav_mode, opts)

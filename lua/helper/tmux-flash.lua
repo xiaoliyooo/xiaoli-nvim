@@ -186,7 +186,7 @@ local function open_all_panes_and_flash(flash_opts)
     end,
   })
 
-  local kopts = { buffer = target_buf, noremap = true, silent = true, nowait = true }
+  local kopts = { buf = target_buf, noremap = true, silent = true, nowait = true }
   for _, lhs in ipairs({ '<Esc>', 'q', '<C-c>', '<C-f>' }) do
     vim.keymap.set('n', lhs, close_and_restore, kopts)
   end
@@ -195,7 +195,7 @@ local function open_all_panes_and_flash(flash_opts)
   vim.keymap.set('x', '<CR>', 'y', kopts)
 
   vim.api.nvim_create_autocmd('TextYankPost', {
-    buffer = target_buf,
+    buf = target_buf,
     callback = function()
       if vim.v.event.operator ~= 'y' then
         return
@@ -403,7 +403,7 @@ function M.open_pane_scrollback()
     .. 'vim.wo.number = false; vim.wo.relativenumber = false; vim.wo.signcolumn = "no"; '
     .. 'vim.wo.wrap = true; vim.wo.linebreak = true; vim.bo.modifiable = false; '
     .. 'vim.cmd("normal! Gzb"); '
-    .. 'vim.keymap.set("n", "q", "<cmd>qa!<CR>", { buffer = 0, silent = true, nowait = true }) '
+    .. 'vim.keymap.set("n", "q", "<cmd>qa!<CR>", { buf = 0, silent = true, nowait = true }) '
     .. 'end) })'
   local rm_part = tmpfile ~= '' and ('rm -f ' .. vim.fn.shellescape(tmpfile) .. '; ') or ''
   local sh_cmd = string.format(

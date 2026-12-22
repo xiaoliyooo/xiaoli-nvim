@@ -65,7 +65,7 @@ return function()
       if args.event == 'LspProgress' and args.data.params.value.kind ~= 'end' then
         return
       end
-      for _, buf in ipairs(vim.lsp.get_buffers_by_client_id(client.id)) do
+      for buf in pairs(client.attached_buffers) do
         vim.lsp.inlay_hint.enable(true, { bufnr = buf })
       end
     end,

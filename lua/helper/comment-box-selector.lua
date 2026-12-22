@@ -187,7 +187,7 @@ function M.comment_box_selector()
           local preview_lines = get_preview_content(style, previews)
 
           vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, preview_lines)
-          vim.api.nvim_buf_set_option(self.state.bufnr, 'filetype', 'javascript')
+          vim.bo[self.state.bufnr].filetype = 'javascript'
         end,
       }),
       attach_mappings = function(prompt_bufnr, map)
@@ -204,16 +204,16 @@ function M.comment_box_selector()
                 vim.cmd(cmd)
               else
                 local current_line = vim.api.nvim_get_current_line()
-                vim.api.nvim_win_set_cursor(0, {start_line, 0})
-                
+                vim.api.nvim_win_set_cursor(0, { start_line, 0 })
+
                 -- 逐行应用line样式
                 for line_num = start_line, end_line do
-                  vim.api.nvim_win_set_cursor(0, {line_num, 0})
+                  vim.api.nvim_win_set_cursor(0, { line_num, 0 })
                   vim.cmd(style.command)
                 end
-                
+
                 -- 恢复光标位置
-                vim.api.nvim_win_set_cursor(0, {start_line, #current_line})
+                vim.api.nvim_win_set_cursor(0, { start_line, #current_line })
               end
             else
               -- 没有选中文本处理光标所在行

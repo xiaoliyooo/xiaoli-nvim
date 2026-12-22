@@ -16,7 +16,7 @@ Everyone should have his or her unique config file. So you can download this rep
 
 # Requirements
 
-- Neovim >= 0.12.0
+- Neovim >= 0.13.0
 - a Nerd Font(Optional)
 
 # Installation

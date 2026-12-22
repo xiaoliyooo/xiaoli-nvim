@@ -233,7 +233,7 @@ function M.attach(buf)
     vim.defer_fn(refresh, 150)
   end
   api.nvim_buf_attach(buf, false, { on_lines = schedule })
-  api.nvim_create_autocmd('BufWinEnter', { buffer = buf, callback = schedule })
+  api.nvim_create_autocmd('BufWinEnter', { buf = buf, callback = schedule })
   schedule()
 end
 return M

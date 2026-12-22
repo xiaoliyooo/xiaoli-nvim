@@ -33,21 +33,21 @@ return {
       set_keymappings_function = function(yazi_buffer_id, config, context)
         vim.keymap.set('t', '<D-S-f>', function()
           context.api:emit_to_yazi({ 'search', '--via=rg' })
-        end, { buffer = yazi_buffer_id, desc = 'Search content with rg' })
+        end, { buf = yazi_buffer_id, desc = 'Search content with rg' })
 
         vim.keymap.set('t', '<D-p>', function()
           context.api:emit_to_yazi({ 'search', '--via=fd' })
-        end, { buffer = yazi_buffer_id, desc = 'Search files with fd' })
+        end, { buf = yazi_buffer_id, desc = 'Search files with fd' })
 
         vim.keymap.set('t', '<C-S-t>', function()
           vim.api.nvim_chan_send(vim.b[yazi_buffer_id].terminal_job_id, '\27[116:84;6u')
-        end, { buffer = yazi_buffer_id, desc = 'Yazi 用 fzf 跳转目录' })
+        end, { buf = yazi_buffer_id, desc = 'Yazi 用 fzf 跳转目录' })
 
         -- 跳转到初始目录
         vim.keymap.set('t', '<C-BS>', function()
           context.api:emit_to_yazi({ 'cd', yazi_original_path })
           vim.notify('Yazi jumped to: ' .. yazi_original_path)
-        end, { buffer = yazi_buffer_id, desc = 'Go back to initial directory' })
+        end, { buf = yazi_buffer_id, desc = 'Go back to initial directory' })
       end,
     })
 

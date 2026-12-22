@@ -85,7 +85,7 @@ local terminal_configs = {
       on_open = function(term)
         require('helper.musicfox-pane').attach(term.bufnr)
         local function bmap(lhs, rhs, desc)
-          vim.keymap.set({ 't', 'n' }, lhs, rhs, { buffer = term.bufnr, noremap = true, silent = true, desc = desc })
+          vim.keymap.set({ 't', 'n' }, lhs, rhs, { buf = term.bufnr, noremap = true, silent = true, desc = desc })
         end
         bmap('<C-f>', [[<C-\><C-n><cmd>lua require('helper.tmux-flash').flash_pick()<CR>]], 'Tmux Flash 字符跳转')
         bmap('<C-g>', [[<C-\><C-n><cmd>lua require('helper.tmux-flash').flash_line()<CR>]], 'Tmux Flash 行首跳转')
@@ -106,7 +106,7 @@ local terminal_configs = {
             end
             tmux.reply(pane, 'yazi', seq)
             return ''
-          end, { buffer = term.bufnr, expr = true, desc = desc })
+          end, { buf = term.bufnr, expr = true, desc = desc })
         end
         yazi_key('<D-p>', '\27[112;9u', 'Yazi 按名称搜索')
         yazi_key('<D-S-f>', '\27[102:70;10u', 'Yazi 按内容搜索')
@@ -114,7 +114,7 @@ local terminal_configs = {
         for _, lhs in ipairs({ '<D-u>', '<D-d>' }) do
           vim.keymap.set('t', lhs, function()
             require('helper.tmux-flash').scroll_app(lhs)
-          end, { buffer = term.bufnr, desc = 'Tmux 当前分屏滚动' })
+          end, { buf = term.bufnr, desc = 'Tmux 当前分屏滚动' })
         end
       end,
     },
@@ -134,7 +134,7 @@ local terminal_configs = {
       },
       close_on_exit = true,
       on_open = function(term)
-        local opts = { buffer = term.bufnr, noremap = true, silent = true }
+        local opts = { buf = term.bufnr, noremap = true, silent = true }
         vim.keymap.set('n', '<C-e>', function()
           vim.api.nvim_chan_send(term.job_id, '\x1b[48;5u') -- Ctrl+0
         end, opts)
@@ -208,7 +208,7 @@ local function create_terminal(count, cmd, extra_opts)
       pcall(vim.cmd, 'ColorizerDetachFromBuffer')
     end)
 
-    local keymap_opts = { buffer = term.bufnr, noremap = true, silent = true }
+    local keymap_opts = { buf = term.bufnr, noremap = true, silent = true }
     local kitty_directions = {
       ['<S-Left>'] = 'left',
       ['<S-Down>'] = 'bottom',

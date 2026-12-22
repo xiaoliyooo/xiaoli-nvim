@@ -3,7 +3,7 @@ local ai_cmd = require('helper.constant').ai_cmd
 
 function M.exit_terminal_mode()
   local current_buf = vim.api.nvim_get_current_buf()
-  local buf_type = vim.api.nvim_buf_get_option(current_buf, 'buftype')
+  local buf_type = vim.bo[current_buf].buftype
 
   if buf_type == 'terminal' then
     local buf_name = vim.api.nvim_buf_get_name(current_buf)

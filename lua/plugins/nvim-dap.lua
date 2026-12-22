@@ -191,7 +191,9 @@ return {
       end
       local clients = vim.lsp.get_clients({ name = 'vtsls' })
       if #clients > 0 then
-        vim.lsp.stop_client(clients)
+        for _, client in ipairs(clients) do
+          client:stop()
+        end
         vtsls_stopped = true
       end
     end

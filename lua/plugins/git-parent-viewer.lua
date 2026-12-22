@@ -394,7 +394,7 @@ local function show_blame_popup(bufnr)
   end
 
   for _, key in ipairs({ 'q', '<Esc>', 'gh', '<S-Up>', '<S-Down>', '<S-Left>', '<S-Right>' }) do
-    vim.keymap.set('n', key, close_popup, { buffer = popup_buf, nowait = true })
+    vim.keymap.set('n', key, close_popup, { buf = popup_buf, nowait = true })
   end
 end
 
@@ -569,7 +569,7 @@ return {
           local group = vim.api.nvim_create_augroup('GitParentBlame_' .. ev.buf, { clear = true })
           vim.api.nvim_create_autocmd('CursorMoved', {
             group = group,
-            buffer = ev.buf,
+            buf = ev.buf,
             callback = function()
               update_inline_blame(ev.buf)
             end,
@@ -577,7 +577,7 @@ return {
 
           vim.api.nvim_create_autocmd('BufUnload', {
             group = group,
-            buffer = ev.buf,
+            buf = ev.buf,
             callback = function()
               for key in pairs(blame_cache) do
                 if key:match('^' .. ev.buf .. ':') then
@@ -590,7 +590,7 @@ return {
 
           vim.keymap.set('n', 'gh', function()
             show_blame_popup(ev.buf)
-          end, { buffer = ev.buf, desc = 'Show blame info popup' })
+          end, { buf = ev.buf, desc = 'Show blame info popup' })
         end
       end,
     })

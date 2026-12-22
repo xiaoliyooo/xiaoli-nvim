@@ -119,19 +119,19 @@ function M.send_selection_with_prompt()
         send_to_terminal('\r')
       end)
     end
-  end, { buffer = buf, noremap = true, silent = true })
+  end, { buf = buf, noremap = true, silent = true })
 
   vim.keymap.set('i', '<Esc>', function()
     vim.api.nvim_win_close(win, true)
-  end, { buffer = buf, noremap = true, silent = true })
+  end, { buf = buf, noremap = true, silent = true })
 
   vim.keymap.set('n', '<Esc>', function()
     vim.api.nvim_win_close(win, true)
-  end, { buffer = buf, noremap = true, silent = true })
+  end, { buf = buf, noremap = true, silent = true })
 
   vim.keymap.set('n', 'q', function()
     vim.api.nvim_win_close(win, true)
-  end, { buffer = buf, noremap = true, silent = true })
+  end, { buf = buf, noremap = true, silent = true })
 end
 
 return M

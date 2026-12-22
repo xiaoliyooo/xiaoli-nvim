@@ -104,7 +104,7 @@ return {
         vim.keymap.set('n', '<localleader>w', function()
           local state = unpack(require('grug-far').get_instance(0):toggle_flags({ '--word-regexp' }))
           vim.notify('grug-far: toggled --word-regexp ' .. (state and 'ON' or 'OFF'))
-        end, { buffer = true })
+        end, { buf = 0 })
       end,
     })
   end,

@@ -34,7 +34,7 @@ return {
       local api = require('nvim-tree.api')
 
       local function opts(desc)
-        return { desc = 'nvim-tree: ' .. desc, buffer = bufnr, noremap = true, silent = true, nowait = true }
+        return { desc = 'nvim-tree: ' .. desc, buf = bufnr, noremap = true, silent = true, nowait = true }
       end
 
       vim.cmd('stopinsert') -- 进入vim后默认normal模式
@@ -74,9 +74,9 @@ return {
       vim.keymap.set('n', 'tb', api.node.navigate.sibling.last, opts('Go to Last Sibling'))
       vim.keymap.set('n', '<CR>', open, opts('open'))
       vim.keymap.set('n', 'o', open, opts('open'))
-      vim.keymap.del('n', '-', { buffer = bufnr })
-      vim.keymap.del('n', 'J', { buffer = bufnr })
-      vim.keymap.del('n', 'K', { buffer = bufnr })
+      vim.keymap.del('n', '-', { buf = bufnr })
+      vim.keymap.del('n', 'J', { buf = bufnr })
+      vim.keymap.del('n', 'K', { buf = bufnr })
 
       -- actions.expand_all
       vim.keymap.set('n', 'zr', api.tree.expand_all, opts('Expand All'))

@@ -379,18 +379,18 @@ function M.attach(buf, classify)
     end
   end
 
-  api.nvim_create_autocmd('TermRequest', { buffer = buf, callback = request })
+  api.nvim_create_autocmd('TermRequest', { buf = buf, callback = request })
   api.nvim_create_autocmd('BufWinLeave', {
-    buffer = buf,
+    buf = buf,
     callback = function()
       for _, img in pairs(images) do
         hide(img)
       end
     end,
   })
-  api.nvim_create_autocmd({ 'BufWinEnter', 'WinScrolled', 'VimResized' }, { buffer = buf, callback = redraw })
+  api.nvim_create_autocmd({ 'BufWinEnter', 'WinScrolled', 'VimResized' }, { buf = buf, callback = redraw })
   api.nvim_create_autocmd({ 'TermClose', 'BufWipeout' }, {
-    buffer = buf,
+    buf = buf,
     callback = function()
       buffers[buf] = nil
       clear()
