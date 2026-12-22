@@ -95,7 +95,7 @@ local terminal_configs = {
           'Tmux 分屏会话热交换'
         )
         bmap('<C-;>', [[<cmd>lua require('helper.tmux-flash').focus_pane()<CR>]], 'Tmux 分屏标签聚焦')
-        -- Neovim 终端会把 ⌘P / ⌘⇧F 变成 p / F，只给前台 Yazi 发完整的 Kitty 键码
+        -- 向前台 Yazi 转发完整键码
         local tmux = require('helper.tmux-client')
         local function yazi_key(lhs, seq, desc)
           vim.keymap.set('t', lhs, function()
@@ -110,6 +110,7 @@ local terminal_configs = {
         end
         yazi_key('<D-p>', '\27[112;9u', 'Yazi 按名称搜索')
         yazi_key('<D-S-f>', '\27[102:70;10u', 'Yazi 按内容搜索')
+        yazi_key('<C-S-t>', '\27[116:84;6u', 'Yazi 用 fzf 跳转目录')
         for _, lhs in ipairs({ '<D-u>', '<D-d>' }) do
           vim.keymap.set('t', lhs, function()
             require('helper.tmux-flash').scroll_app(lhs)

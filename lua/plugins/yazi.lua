@@ -39,6 +39,10 @@ return {
           context.api:emit_to_yazi({ 'search', '--via=fd' })
         end, { buffer = yazi_buffer_id, desc = 'Search files with fd' })
 
+        vim.keymap.set('t', '<C-S-t>', function()
+          vim.api.nvim_chan_send(vim.b[yazi_buffer_id].terminal_job_id, '\27[116:84;6u')
+        end, { buffer = yazi_buffer_id, desc = 'Yazi 用 fzf 跳转目录' })
+
         -- 跳转到初始目录
         vim.keymap.set('t', '<C-BS>', function()
           context.api:emit_to_yazi({ 'cd', yazi_original_path })
