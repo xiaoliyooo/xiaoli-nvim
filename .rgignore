@@ -1,71 +1,47 @@
-# 版本控制 & 编辑器
+# 版本控制与开发工具
 .git
-.vim
-.vscode
-.idea
-.opencode
-.sisyphus/evidence
+.{vim,vscode,idea}
+.{opencode,sisyphus}
 
-# 依赖目录
+# 依赖与虚拟环境
 node_modules
 vendor
-.venv
 .pnpm
+.deps-data
+.venv
+envs*
 
-# 构建产物
-dist
-build
-out
-target
-.next
-.nuxt
-.output
-output
+# 任务与数据
+jobs
+{dataset,dataset-*}
+harbor*
+
+# 构建产物与缓存
+{build,dist,out,output,target}
+.{next,nuxt,output,turbo}
 .cache
 __pycache__
 coverage
-.turbo
-.zsh_sessions
-.zsh_history
-.zcompdump*
 js-debug
+*.min.{js,css}
+*.map
 
-# 图片 & 二进制文件
-*.png
-*.jpg
-*.jpeg
-*.gif
-*.webp
-*.ico
-*.svg
-*.bmp
-*.tiff
+# 锁文件
+*lock.{json,yaml}
+*.lock
+
+# 图片、文档与音视频
+*.{png,jpg,jpeg,gif,webp,ico,svg,bmp,tiff}
 *.pdf
-*.zip
-*.tar
-*.gz
-*.rar
-*.7z
-*.mp3
-*.mp4
-*.mov
-*.avi
-*.mkv
-*.woff
-*.woff2
-*.ttf
-*.eot
-*.exe
-*.dll
-*.so
-*.dylib
+*.{mp3,mp4,mov,avi,mkv}
 
-# 其他
+# 压缩包、字体与二进制文件
+*.{zip,tar,gz,rar,7z}
+*.{woff,woff2,ttf,eot}
+*.{exe,dll,so,dylib}
+
+# 系统与 Zsh
 .DS_Store
 Thumbs.db
-*.min.js
-*.min.css
-*.map
-*lock.json
-*lock.yaml
-*.lock
+.zsh_{sessions,history}
+.zcompdump*
