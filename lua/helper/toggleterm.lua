@@ -74,6 +74,7 @@ local terminal_configs = {
     count = 2,
     cmd = tmux_command,
     extra_opts = {
+      auto_scroll = false, -- 减少 tmux 分屏刷新时的光标闪烁
       float_opts = {
         width = function()
           return math.max(math.floor(vim.o.columns * 0.99), 1)
