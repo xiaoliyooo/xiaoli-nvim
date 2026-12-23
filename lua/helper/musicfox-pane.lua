@@ -100,53 +100,61 @@ function cover.prepare(buf, row, col, opts, w, h)
   end)
 end
 
--- 列号按屏幕字符计算，extmark 的起止位置按字节计算
-local function song_row(win, line, lnum, p, title)
-  if not line:find(title, 1, true) then
-    return
-  end
-  local first = vim.fn.virtcol2col(win, lnum, p.left + 1)
+local queue_pattern = 'musicfox %S+ %[(%d+)/(%d+)%]'
+
+-- tmux 按屏幕列定位，extmark 按字节定位
+local function pane_text(win, line, lnum, p)
+  local first = p.left == 0 and 1 or vim.fn.virtcol2col(win, lnum, p.left + 1)
   if first < 1 then
+    return '', 0
+  end
+  local right = p.left + p.width
+  local last = vim.fn.strdisplaywidth(line) > right and vim.fn.virtcol2col(win, lnum, right + 1) - 1 or #line
+  return line:sub(first, last), first - 1
+end
+
+local function matches_text(full, visible, allow_partial)
+  return full == visible or (allow_partial and (full .. '  ·  ' .. full):find(visible, 1, true))
+end
+
+local function song_row(win, line, lnum, p, title, artist, current)
+  local part, offset = pane_text(win, line, lnum, p)
+  local start, index, at = part:match('^%s*()(%d+)%. ()')
+  if not at then
+    start, index, at = part:match('^%s*()=>%s+(%d+)%. ()')
+  end
+  if not at then
     return
   end
-  local part = line:sub(first)
-  local at = part:match('^%s*%d+%. ()') or part:match('^%s*=>%s+%d+%. ()')
-  if not at or part:sub(at, at + #title - 1) ~= title then
+  local same_index = tonumber(index) == current
+  local text = part:sub(at):gsub('%s*$', ''):gsub('%s+$', '')
+  if vim.startswith(text, title .. ' ') then
+    local name = vim.trim(text:sub(#title + 2))
+    if not matches_text(artist, name, #name >= 2) then
+      return
+    end
+  elseif not same_index or not matches_text(title, text, vim.fn.strdisplaywidth(text) >= 8) then
     return
   end
-  if vim.fn.strdisplaywidth(part:sub(1, at + #title - 1)) > p.width then
-    return
-  end
-  local rest = part:sub(at + #title)
-  local artist = rest:match('^ (.*)') or rest:match('^(.*)')
-  if not artist then
-    return
-  end
-  local col = first + at - 2
-  return { row = lnum - 1, col = col, last = col + #title }, vim.trim(artist)
+  return { row = lnum - 1, col = offset + start - 1, last = offset + at - 1 + #text }, same_index
 end
 
 local function position(win, lines, top, p)
-  if not (lines[p.top + 1] or ''):match('musicfox .- %[%d+/%d+%]') then
-    return
-  end
+  local status = pane_text(win, lines[p.top + 1] or '', top + p.top, p)
+  local count = status:match(queue_pattern)
   local title, artist = p.title:match('^(.+) %- (.+)$')
-  if not title then
+  if not count or not title then
     return
   end
+  -- 浏览其他歌单时编号可能不同，只接受唯一匹配
+  local current = tonumber(count) - 1
   local matches = {}
   for y = p.top + 2, math.min(#lines, p.top + p.height - 2) do
-    local hit, after = song_row(win, lines[y], top + y - 1, p, title)
-    if hit then
-      if vim.startswith(after, artist) then
-        return hit
-      end
-      -- 滚动的歌手名只显示一部分，只接受唯一匹配
-      local excerpt = after:match('^(.-)') or after
-      local text = vim.trim(excerpt:match('^(.-)  ') or excerpt)
-      if #text > 1 and (artist .. '  ·  ' .. artist):find(text, 1, true) then
-        matches[#matches + 1] = hit
-      end
+    local hit, same_index = song_row(win, lines[y], top + y - 1, p, title, artist, current)
+    if same_index then
+      return hit
+    elseif hit then
+      matches[#matches + 1] = hit
     end
   end
   if #matches == 1 then
@@ -158,13 +166,13 @@ end
 local function menu_key(lines, width)
   local headers = {}
   for i, line in ipairs(lines) do
-    local count = line:match('musicfox %S+ %[(%d+/%d+)%]')
-    if count then
+    local current, total = line:match(queue_pattern)
+    if current then
       local titles = {}
       for name in (lines[i - 1] or ''):gmatch(' %[%d+%] (.-) ') do
         titles[#titles + 1] = name
       end
-      headers[#headers + 1] = i .. ':' .. count .. ':' .. table.concat(titles, '|') .. ':' .. width
+      headers[#headers + 1] = table.concat({ i, current, total, table.concat(titles, '|'), width }, ':')
     end
   end
   if #headers > 0 then
@@ -177,7 +185,7 @@ function M.attach(buf)
     return
   end
   vim.b[buf].musicfox_marks = true
-  api.nvim_set_hl(0, 'MusicfoxPlaying', { fg = '#70E1B3', bold = true, underline = true, default = true })
+  api.nvim_set_hl(0, 'MusicfoxPlaying', { fg = '#EA403F', bold = true, default = true })
   -- 只在终端首次连接时检查一次，正常切歌、暂停和重开浮窗都由通用渲染器处理
   vim.defer_fn(function()
     recover_cover(buf)
@@ -211,7 +219,8 @@ function M.attach(buf)
     local lines = api.nvim_buf_get_lines(buf, info.topline - 1, info.botline, false)
     local key = menu_key(lines, info.width)
     if key ~= signature then
-      signature, cache = key, {}
+      -- 查询期间保留缓存，避免高亮闪烁
+      signature, cache = key, key and cache or {}
       if key then
         panes(buf, function(found)
           if signature == key then
