@@ -1,6 +1,5 @@
--- 把 claude / opencode / agy 的会话导出为 markdown，供 Telescope 检索
+-- 把会话增量导出为 markdown，供 Telescope 检索
 -- 用法：nvim -l export.lua <输出目录> [agent]
--- 增量导出：会话的更新时间不晚于已导出文件的修改时间时跳过
 
 local out_dir = assert(arg[1], 'usage: nvim -l export.lua <out_dir> [agent]')
 local only = arg[2]
@@ -50,6 +49,10 @@ local function render_messages(messages)
   return lines
 end
 
+local function title_line(text)
+  return vim.trim(text):match('^[^\n]*')
+end
+
 -- sessions: { id, mtime, date, project, title, resume }[]，mtime 为会话最后更新时间（秒）
 -- render(changed_sessions) 返回 id -> { role, text }[]，可顺带补全 session.title / project
 local function sync(agent, sessions, render)
@@ -68,14 +71,22 @@ local function sync(agent, sessions, render)
 
   -- 同一秒内的更新无法区分先后，按有变化处理
   local changed = vim.tbl_filter(function(s)
-    return not exported_at[s.id] or s.mtime >= exported_at[s.id]
+    local last = exported_at[s.id]
+    if not last or s.mtime >= last then
+      return true
+    end
+    -- Codex 改名只更新标题索引，正文日志的 mtime 不变
+    if s.index_mtime and s.index_mtime >= last and s.title ~= '' then
+      local header = vim.fn.readfile(dir .. '/' .. existing[s.id], '', 1)[1]
+      return header ~= '# ' .. title_line(s.title)
+    end
+    return false
   end, sessions)
 
   local bodies = #changed > 0 and render(changed) or {}
   for _, s in ipairs(changed) do
     local messages = bodies[s.id] or {}
-    local title = s.title ~= '' and s.title or (messages[1] and messages[1].text or 'untitled')
-    title = vim.split(vim.trim(title), '\n')[1]
+    local title = title_line(s.title ~= '' and s.title or (messages[1] and messages[1].text or 'untitled'))
     local project = (s.project or '') ~= '' and s.project or nil
     local name =
       string.format('%s_%s_%s__%s.md', s.date, slug(vim.fs.basename(project or ''), 20), slug(title, 40), s.id)
@@ -101,6 +112,9 @@ local function sync(agent, sessions, render)
   end
   for _, name in pairs(existing) do
     os.remove(dir .. '/' .. name)
+  end
+  if #changed > 0 or next(existing) then
+    io.write(agent .. '\n')
   end
 end
 
@@ -156,6 +170,151 @@ function exporters.claude()
             end
           end
         end
+      end
+      bodies[s.id] = messages
+    end
+    return bodies
+  end)
+end
+
+local function codex_record(line)
+  local ok, e = pcall(vim.json.decode, line, { luanil = { object = true, array = true } })
+  return ok and type(e) == 'table' and e or {}
+end
+
+local function codex_meta(path)
+  local e = codex_record(vim.fn.readfile(path, '', 1)[1])
+  local meta = e.payload
+  if e.type ~= 'session_meta' or type(meta) ~= 'table' then
+    return
+  end
+  if type(meta.source) == 'table' and meta.source.subagent then
+    return
+  end
+  if type(meta.id) == 'string' and meta.id:match('^[%w_-]+$') then
+    return meta
+  end
+end
+
+local function codex_context(text)
+  return text:match('^# AGENTS%.md instructions')
+    or text:match('^<environment_context>')
+    or text:match('^<turn_aborted>')
+    or text:match('^<codex_internal_context>')
+    or text:match('^</?image[^>]*>$')
+end
+
+local codex_roles =
+  { UserMessage = 'user', AgentMessage = 'assistant', user_message = 'user', agent_message = 'assistant' }
+
+local function codex_message(e)
+  local p = e.payload
+  if type(p) ~= 'table' then
+    return
+  end
+  local role, priority
+  if e.type == 'event_msg' then
+    if p.type ~= 'item_completed' or type(p.item) ~= 'table' then
+      return codex_roles[p.type], p.message, 2
+    end
+    p = p.item
+    role, priority = codex_roles[p.type], 3
+  elseif e.type == 'response_item' and p.type == 'message' and (p.role == 'user' or p.role == 'assistant') then
+    role, priority = p.role, 1
+  end
+  local content = type(p.content) == 'string' and { { text = p.content } } or p.content
+  if not role or type(content) ~= 'table' then
+    return
+  end
+  local parts = {}
+  for _, c in ipairs(content) do
+    local text = type(c) == 'table' and type(c.text) == 'string' and vim.trim(c.text) or ''
+    if text ~= '' and not (priority == 1 and role == 'user' and codex_context(text)) then
+      table.insert(parts, text)
+    end
+  end
+  return role, table.concat(parts, '\n\n'), priority
+end
+
+local function read_codex_part(part, messages)
+  local offset, candidates, best = 0, {}, {}
+  local f = assert(io.open(part.path, 'rb'))
+  for line in f:lines() do
+    if part.limit and offset >= part.limit then
+      break
+    end
+    offset = offset + #line + 1
+    if
+      line:find('"UserMessage"', 1, true)
+      or line:find('"AgentMessage"', 1, true)
+      or line:find('"message"', 1, true)
+    then
+      local role, text, priority = codex_message(codex_record(line))
+      if role and type(text) == 'string' and text ~= '' then
+        best[role] = math.max(best[role] or 0, priority)
+        table.insert(candidates, { role = role, text = text, priority = priority })
+      end
+    end
+  end
+  f:close()
+  -- 同一消息会重复记录，按角色优先选界面消息，其次是旧版事件和模型输入输出。
+  for _, m in ipairs(candidates) do
+    if m.priority == best[m.role] then
+      table.insert(messages, m)
+    end
+  end
+end
+
+function exporters.codex()
+  local root = vim.env.CODEX_HOME
+  if not root or root == '' then
+    root = home .. '/.codex'
+  end
+  local titles = {}
+  local index = root .. '/session_index.jsonl'
+  local index_mtime = vim.fn.getftime(index)
+  if index_mtime >= 0 then
+    for line in io.lines(index) do
+      local row = codex_record(line)
+      if row.id and type(row.thread_name) == 'string' then
+        titles[row.id] = row.thread_name
+      end
+    end
+  end
+
+  -- 同一会话可跨多个文件，history_base 指定上一段保留到哪个字节。
+  local sessions = {}
+  for _, path in ipairs(vim.fn.glob(root .. '/sessions/**/rollout-*.jsonl', true, true)) do
+    local meta, st = codex_meta(path), vim.uv.fs_stat(path)
+    if meta and st then
+      local id = meta.id
+      if not sessions[id] then
+        sessions[id] = {
+          id = id,
+          date = (meta.timestamp or ''):match('^%d%d%d%d%-%d%d%-%d%d') or os.date('%Y-%m-%d', st.mtime.sec),
+          project = meta.cwd,
+          title = titles[id] or '',
+          index_mtime = index_mtime,
+          resume = 'codex resume ' .. id,
+          parts = {},
+        }
+      end
+      local s = sessions[id]
+      local prev, base = s.parts[#s.parts], meta.history_base
+      if prev and type(base) == 'table' and base.thread_id == prev.id then
+        prev.limit = tonumber(base.end_byte_offset)
+      end
+      table.insert(s.parts, { path = path, id = path:match('_([%w%-]+)%.jsonl$') or id })
+      s.mtime = math.max(s.mtime or 0, st.mtime.sec)
+    end
+  end
+
+  return sync('codex', vim.tbl_values(sessions), function(changed)
+    local bodies = {}
+    for _, s in ipairs(changed) do
+      local messages = {}
+      for _, part in ipairs(s.parts) do
+        read_codex_part(part, messages)
       end
       bodies[s.id] = messages
     end

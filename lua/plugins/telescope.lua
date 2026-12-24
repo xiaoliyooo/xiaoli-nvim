@@ -219,7 +219,7 @@ return {
       complete = function()
         return require('helper.chat-history').agents
       end,
-      desc = '检索 claude / opencode / agy 的历史对话',
+      desc = '检索 claude / codex / opencode / agy 的历史对话',
     })
   end,
 }

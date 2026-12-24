@@ -1,9 +1,6 @@
--- 检索 claude / opencode / agy 的历史对话
--- 先在后台把会话增量导出为 markdown（export.lua），再用 Telescope live_grep 检索并预览
-
 local M = {}
 
-M.agents = { 'claude', 'opencode', 'agy' }
+M.agents = { 'claude', 'codex', 'opencode', 'agy' }
 
 local root = vim.fn.stdpath('cache') .. '/chat-history'
 local script = vim.fs.joinpath(vim.fs.dirname(debug.getinfo(1, 'S').source:sub(2)), 'export.lua')
@@ -22,6 +19,7 @@ local function open_picker(agent)
       return (path:gsub('__[^/]*%.md$', ''))
     end,
   })
+  return require('telescope.actions.state').get_current_picker(vim.api.nvim_get_current_buf())
 end
 
 function M.search(agent)
@@ -32,11 +30,16 @@ function M.search(agent)
   if syncing then
     return
   end
+  vim.fn.mkdir(agent and (root .. '/' .. agent) or root, 'p')
+  local picker = open_picker(agent)
+  if not picker then
+    return
+  end
   syncing = true
 
   -- 增量同步通常很快，超过 0.5 秒才提示（首次全量导出可能需要一分钟）
   vim.defer_fn(function()
-    if syncing then
+    if syncing and vim.api.nvim_buf_is_valid(picker.prompt_bufnr) then
       vim.notify('正在同步 AI 对话记录…')
     end
   end, 500)
@@ -49,7 +52,10 @@ function M.search(agent)
       if res.code ~= 0 or res.stderr ~= '' then
         vim.notify('同步 AI 对话记录出错：\n' .. res.stderr, vim.log.levels.WARN)
       end
-      open_picker(agent)
+      -- 导出有变化时重跑当前查询，保留已输入的关键词。
+      if res.stdout ~= '' and vim.api.nvim_buf_is_valid(picker.prompt_bufnr) then
+        picker:refresh()
+      end
     end)
   )
 end
