@@ -1,5 +1,5 @@
 local api = vim.api
-local ns = api.nvim_create_namespace('chat-history-preview')
+local ns = api.nvim_create_namespace('telescope-vellum-preview')
 local context = 100
 
 local function render(buf, width)
@@ -57,7 +57,7 @@ local function target_row(lines, anchors, row, query)
   return target
 end
 
-local function preview(buf, win, entry)
+local function preview(buf, win, entry, query)
   local first = math.max(1, entry.lnum - context)
   local ok, lines = pcall(vim.fn.readfile, entry.path, '', entry.lnum + context)
   lines = ok and vim.list_slice(lines, first) or {}
@@ -67,7 +67,7 @@ local function preview(buf, win, entry)
     return
   end
 
-  local query = require('telescope.actions.state').get_current_line():lower()
+  query = query:lower()
   local target = entry.lnum - first
   if api.nvim_buf_get_offset(buf, #lines) <= 64 * 1024 then
     local success, rendered, anchors = pcall(render, buf, api.nvim_win_get_width(win))
@@ -89,19 +89,20 @@ local function preview(buf, win, entry)
   end)
 end
 
-return function()
+return function(opts)
   local pending
+  local get_query = opts.get_query or require('telescope.actions.state').get_current_line
   return require('telescope.previewers').new_buffer_previewer({
-    title = '会话预览',
+    title = opts.title,
     get_buffer_by_name = function()
-      return 'chat-history'
+      return 'vellum-preview'
     end,
     define_preview = function(self, entry)
       pending = entry
       local buf, win = self.state.bufnr, self.state.winid
       vim.defer_fn(function()
         if pending == entry and api.nvim_win_is_valid(win) and api.nvim_win_get_buf(win) == buf then
-          preview(buf, win, entry)
+          preview(buf, win, entry, get_query())
         end
       end, 40)
     end,

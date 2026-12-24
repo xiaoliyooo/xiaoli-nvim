@@ -4,15 +4,41 @@ local make_entry = require('telescope.make_entry')
 local pickers = require('telescope.pickers')
 local sorters = require('telescope.sorters')
 
--- i would like to be able to do telescope
--- and have telescope do some filtering on files and some grepping
+local function grep_previewer(opts, get_query)
+  local default = conf.grep_previewer(opts)
+  local markdown = require('helper.vellum-preview')({ get_query = get_query })
+  local active = default
+  return require('telescope.previewers').Previewer:new({
+    title = default:title(),
+    dyn_title = function(_, entry)
+      return default:title(entry, true)
+    end,
+    -- 预览缓冲区异步切换，跳过过期的选中项。
+    preview_fn = vim.schedule_wrap(function(_, entry, status)
+      local win = status.layout and status.layout.preview
+      if not win or not vim.api.nvim_win_is_valid(win.winid) or status.picker:get_selection() ~= entry then
+        return
+      end
+      local ft = vim.filetype.match({ filename = entry.filename:lower() })
+      active = ft == 'markdown' and markdown or default
+      active:preview(entry, status)
+    end),
+    scroll_fn = function(_, direction)
+      active:scroll_fn(direction)
+    end,
+    scroll_horizontal_fn = function(_, direction)
+      active:scroll_horizontal_fn(direction)
+    end,
+    teardown = function()
+      markdown:teardown()
+      default:teardown()
+    end,
+  })
+end
 
 return function(opts)
   opts = opts or {}
-  local cwd_helper = require('helper.cwd')
-  local get_package_json_root = cwd_helper.get_package_json_root
-  opts.cwd = get_package_json_root()
-  -- opts.cwd = opts.cwd and vim.fn.expand(opts.cwd) or vim.loop.cwd()
+  opts.cwd = require('helper.cwd').get_package_json_root()
 
   opts.shortcuts = opts.shortcuts
     or {
@@ -24,31 +50,18 @@ return function(opts)
     }
   opts.pattern = opts.pattern or '%s'
 
+  local query = ''
   local custom_grep = finders.new_async_job({
     command_generator = function(prompt)
       if not prompt or prompt == '' then
         return nil
       end
 
-      local prompt_split = vim.split(prompt, '  ')
-
-      local args = { 'rg' }
-      if prompt_split[1] then
-        table.insert(args, '-e')
-        table.insert(args, prompt_split[1])
-      end
-
-      if prompt_split[2] then
-        table.insert(args, '-g')
-
-        local pattern
-        if opts.shortcuts[prompt_split[2]] then
-          pattern = opts.shortcuts[prompt_split[2]]
-        else
-          pattern = prompt_split[2]
-        end
-
-        table.insert(args, string.format(opts.pattern, pattern))
+      local glob
+      query, glob = unpack(vim.split(prompt, '  ', { plain = true }))
+      local args = { 'rg', '-e', query }
+      if glob then
+        vim.list_extend(args, { '-g', string.format(opts.pattern, opts.shortcuts[glob] or glob) })
       end
 
       return vim.list_extend(args, {
@@ -74,7 +87,9 @@ return function(opts)
       debounce = 0,
       prompt_title = 'Live Grep (with shortcuts)',
       finder = custom_grep,
-      previewer = conf.grep_previewer(opts),
+      previewer = grep_previewer(opts, function()
+        return query
+      end),
       sorter = sorters.highlighter_only(opts),
     })
     :find()

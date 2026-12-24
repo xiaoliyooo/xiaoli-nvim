@@ -172,7 +172,7 @@ function M.search(agent)
     cwd = root,
     search_dirs = dirs,
     glob_pattern = '*.md',
-    previewer = require('helper.chat-history.preview')(),
+    previewer = require('helper.vellum-preview')({ title = '会话预览' }),
     attach_mappings = function(prompt, map)
       return attach_tabs(prompt, map, dirs)
     end,
