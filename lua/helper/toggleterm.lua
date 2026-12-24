@@ -6,6 +6,7 @@ _G.terminal_instances = _G.terminal_instances or {}
 local Terminal = require('toggleterm.terminal').Terminal
 local auto_keyboard = require('helper.auto-keyboard-layout')
 local ai_cmd = require('helper.constant').ai_cmd
+local tmux = require('helper.tmux-client')
 
 local function project_dir()
   local cwd = vim.fn.getcwd()
@@ -27,6 +28,49 @@ local function tmux_command()
   local dir = project_dir()
   local session = tmux_session_name(dir)
   return string.format('tmux new-session -A -s %s -c %s', vim.fn.shellescape(session), vim.fn.shellescape(dir))
+end
+
+local function is_typing(buf, win)
+  return vim.api.nvim_get_current_win() == win and vim.api.nvim_get_current_buf() == buf and vim.fn.mode() == 't'
+end
+
+local function switch_tmux_input(buf, win, retried)
+  tmux.info(buf, '#{pane_in_mode}:#{pane_current_command}', function(info)
+    if not is_typing(buf, win) then
+      return
+    end
+    -- 首次打开时 tmux 客户端可能还没连上已有会话。
+    if info == '' and not retried then
+      vim.defer_fn(function()
+        if is_typing(buf, win) then
+          switch_tmux_input(buf, win, true)
+        end
+      end, 80)
+      return
+    end
+
+    -- 只看当前分屏的前台命令，排除 tmux 复制模式等不能直接输入的状态。
+    local cmd = info:lower():gsub('%.exe$', ''):match('^0:(.+)$')
+    if cmd and vim.list_contains(require('helper.chat-history').agents, cmd) then
+      auto_keyboard.auto_switch_pinyin()
+    else
+      auto_keyboard.auto_switch_abc()
+    end
+  end)
+end
+
+-- on_open 可能早于 startinsert 生效，只处理本次展示后第一次进入终端输入模式。
+local function on_terminal_input(term, callback)
+  local buf, win = term.bufnr, term.window
+  vim.api.nvim_create_autocmd('TermEnter', {
+    buffer = buf,
+    once = true,
+    callback = function()
+      if is_typing(buf, win) then
+        callback(buf, win)
+      end
+    end,
+  })
 end
 
 -- LazyGit 复用终端时可能保留横向偏移，只恢复左边界，不移动光标。
@@ -84,6 +128,7 @@ local terminal_configs = {
         end,
       },
       on_open = function(term)
+        on_terminal_input(term, switch_tmux_input)
         require('helper.musicfox-pane').attach(term.bufnr)
         local function bmap(lhs, rhs, desc)
           vim.keymap.set({ 't', 'n' }, lhs, rhs, { buf = term.bufnr, noremap = true, silent = true, desc = desc })
@@ -97,7 +142,6 @@ local terminal_configs = {
         )
         bmap('<C-;>', [[<cmd>lua require('helper.tmux-flash').focus_pane()<CR>]], 'Tmux 分屏标签聚焦')
         -- 向前台 Yazi 转发完整键码
-        local tmux = require('helper.tmux-client')
         local function yazi_key(lhs, seq, desc)
           vim.keymap.set('t', lhs, function()
             local info = tmux.info(term.bufnr, '#{pane_current_command}:#{pane_in_mode}:#{pane_id}')
@@ -135,6 +179,7 @@ local terminal_configs = {
       },
       close_on_exit = true,
       on_open = function(term)
+        on_terminal_input(term, auto_keyboard.auto_switch_pinyin)
         local opts = { buf = term.bufnr, noremap = true, silent = true }
         vim.keymap.set('n', '<C-e>', function()
           vim.api.nvim_chan_send(term.job_id, '\x1b[48;5u') -- Ctrl+0
@@ -327,8 +372,6 @@ end
 
 -- 通用终端切换函数
 local function toggle_terminal(key)
-  auto_keyboard.auto_switch_abc()
-
   local config = terminal_configs[key]
   if not config then
     vim.notify('终端配置 \'' .. key .. '\' 不存在', vim.log.levels.ERROR)
@@ -340,10 +383,10 @@ local function toggle_terminal(key)
   end
 
   local term = M.get_or_create_terminal(key, config.count, config.cmd, config.extra_opts)
-  -- TODO 后续切换终端有报错再加回
-  -- vim.schedule(function()
+  if key == 'lazygit' or term:is_open() then
+    auto_keyboard.auto_switch_abc()
+  end
   term:toggle()
-  -- end)
 end
 
 -- 普通终端
