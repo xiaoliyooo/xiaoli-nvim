@@ -28,23 +28,18 @@ return {
       --   desc = '切换 Ai 终端',
       -- })
 
-      vim.keymap.set({ 'n', 'i', 't' }, '<D-a>', '<cmd>lua _NORMAL_TERM_TOGGLE()<CR>', {
-        noremap = true,
-        silent = true,
-        desc = '切换普通终端',
-      })
+      local function map_toggle(keys, cmd, desc)
+        local opts = { silent = true, desc = desc }
+        -- 仅在终端输入模式下先退出，让 TermLeave 在旧终端触发
+        local terminal_cmd = [[<C-\><C-n>]] .. cmd
+        for _, lhs in ipairs(keys) do
+          vim.keymap.set({ 'n', 'i' }, lhs, cmd, opts)
+          vim.keymap.set('t', lhs, terminal_cmd, opts)
+        end
+      end
 
-      vim.keymap.set({ 'n', 'i', 't' }, '<D-j>', '<cmd>lua _NORMAL_TERM_TOGGLE()<CR>', {
-        noremap = true,
-        silent = true,
-        desc = '切换普通终端',
-      })
-
-      vim.keymap.set({ 'n', 'i', 't' }, '<D-S-g>', '<cmd>lua _LAZYGIT_TOGGLE()<CR>', {
-        noremap = true,
-        silent = true,
-        desc = '切换 Lazygit',
-      })
+      map_toggle({ '<D-a>', '<D-j>' }, '<cmd>lua _NORMAL_TERM_TOGGLE()<CR>', '切换普通终端')
+      map_toggle({ '<D-S-g>' }, '<cmd>lua _LAZYGIT_TOGGLE()<CR>', '切换 Lazygit')
 
       local opencode_helper = require('helper.opencode')
       vim.keymap.set('v', 'go', function()
