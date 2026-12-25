@@ -8,15 +8,14 @@ local auto_keyboard = require('helper.auto-keyboard-layout')
 local ai_cmd = require('helper.constant').ai_cmd
 local tmux = require('helper.tmux-client')
 
-local function project_dir()
-  local cwd = vim.fn.getcwd()
-  local result = vim.fn.systemlist({ 'git', '-C', cwd, 'rev-parse', '--show-toplevel' })
-
-  if vim.v.shell_error == 0 and result[1] and result[1] ~= '' then
-    return vim.fn.resolve(result[1])
+local function project_dir(cwd)
+  -- 显式指定仓库、工作树或查找边界时，交给 Git 解析。
+  if vim.env.GIT_DIR or vim.env.GIT_WORK_TREE or vim.env.GIT_CEILING_DIRECTORIES then
+    local root = vim.fn.systemlist({ 'git', '-C', cwd, 'rev-parse', '--show-toplevel' })[1]
+    return vim.v.shell_error == 0 and root and vim.fn.resolve(root) or cwd
   end
 
-  return vim.fn.resolve(cwd)
+  return vim.fs.root(cwd, '.git') or cwd
 end
 
 local function tmux_session_name(dir)
@@ -24,8 +23,7 @@ local function tmux_session_name(dir)
   return basename .. '-' .. vim.fn.sha256(dir)
 end
 
-local function tmux_command()
-  local dir = project_dir()
+local function tmux_command(dir)
   local session = tmux_session_name(dir)
   return string.format('tmux new-session -A -s %s -c %s', vim.fn.shellescape(session), vim.fn.shellescape(dir))
 end
@@ -88,7 +86,6 @@ local terminal_configs = {
     count = 1,
     cmd = 'lazygit',
     extra_opts = {
-      dir = 'git_dir',
       float_opts = {
         width = function()
           return math.max(vim.o.columns - 2, 1)
@@ -284,28 +281,25 @@ end
 
 -- 创建或获取终端实例
 function M.get_or_create_terminal(key, count, cmd, extra_opts)
-  local current_dir
-  if key == 'normal' or (key == 'lazygit' and extra_opts and extra_opts.dir == 'git_dir') then
-    current_dir = project_dir()
-  else
-    current_dir = vim.fn.resolve(vim.fn.getcwd())
-  end
+  local cwd = vim.fn.resolve(vim.fn.getcwd())
+  local use_project_dir = key == 'normal' or key == 'lazygit'
+  local current_dir = use_project_dir and project_dir(cwd) or cwd
 
-  if _G.terminal_instances[key] and _G.terminal_instances[key].dir == current_dir then
-    return _G.terminal_instances[key]
-  end
-
-  if _G.terminal_instances[key] then
-    _G.terminal_instances[key]:shutdown()
+  local existing = _G.terminal_instances[key]
+  if existing then
+    if existing.dir == current_dir then
+      return existing
+    end
+    existing:shutdown()
   end
 
   local terminal_opts = vim.deepcopy(extra_opts or {})
-  if key == 'normal' then
+  if use_project_dir then
     terminal_opts.dir = current_dir
   end
 
   -- 创建新的终端实例
-  local terminal_cmd = type(cmd) == 'function' and cmd() or cmd
+  local terminal_cmd = type(cmd) == 'function' and cmd(current_dir) or cmd
   local terminal = create_terminal(count, terminal_cmd, terminal_opts)
   _G.terminal_instances[key] = terminal
 
@@ -396,9 +390,6 @@ end
 
 -- Lazygit 终端
 function M.toggle_lazygit()
-  local result = vim.fn.systemlist('git rev-parse --is-inside-work-tree')
-  local in_git = vim.v.shell_error == 0 and result[1] == 'true'
-  terminal_configs.lazygit.extra_opts.dir = in_git and 'git_dir' or vim.fn.getcwd()
   toggle_terminal('lazygit')
 end
 
