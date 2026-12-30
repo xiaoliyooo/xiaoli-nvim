@@ -1,9 +1,8 @@
--- 只装饰 ToggleTerm 的 musicfox 窗格。保留官方播放器、播放队列和按键
+-- 仅处理 ToggleTerm 中的 Musicfox 封面，播放行颜色由播放器渲染。
 local M = {}
 local tmux = require('helper.tmux-client')
 local kitty = require('helper.kitty-images')
 local api = vim.api
-local ns = api.nvim_create_namespace('musicfox-playing')
 
 local function panes(buf, callback)
   tmux.panes(buf, function(list)
@@ -100,149 +99,14 @@ function cover.prepare(buf, row, col, opts, w, h)
   end)
 end
 
-local queue_pattern = 'musicfox %S+ %[(%d+)/(%d+)%]'
-
--- tmux 按屏幕列定位，extmark 按字节定位
-local function pane_text(win, line, lnum, p)
-  local first = p.left == 0 and 1 or vim.fn.virtcol2col(win, lnum, p.left + 1)
-  if first < 1 then
-    return '', 0
-  end
-  local right = p.left + p.width
-  local last = vim.fn.strdisplaywidth(line) > right and vim.fn.virtcol2col(win, lnum, right + 1) - 1 or #line
-  return line:sub(first, last), first - 1
-end
-
-local function matches_text(full, visible, allow_partial)
-  return full == visible or (allow_partial and (full .. '  ·  ' .. full):find(visible, 1, true))
-end
-
-local function song_row(win, line, lnum, p, title, artist, current)
-  local part, offset = pane_text(win, line, lnum, p)
-  local start, index, at = part:match('^%s*()(%d+)%. ()')
-  if not at then
-    start, index, at = part:match('^%s*()=>%s+(%d+)%. ()')
-  end
-  if not at then
-    return
-  end
-  local same_index = tonumber(index) == current
-  local text = part:sub(at):gsub('%s*$', ''):gsub('%s+$', '')
-  if vim.startswith(text, title .. ' ') then
-    local name = vim.trim(text:sub(#title + 2))
-    if not matches_text(artist, name, #name >= 2) then
-      return
-    end
-  elseif not same_index or not matches_text(title, text, vim.fn.strdisplaywidth(text) >= 8) then
-    return
-  end
-  return { row = lnum - 1, col = offset + start - 1, last = offset + at - 1 + #text }, same_index
-end
-
-local function position(win, lines, top, p)
-  local status = pane_text(win, lines[p.top + 1] or '', top + p.top, p)
-  local count = status:match(queue_pattern)
-  local title, artist = p.title:match('^(.+) %- (.+)$')
-  if not count or not title then
-    return
-  end
-  -- 浏览其他歌单时编号可能不同，只接受唯一匹配
-  local current = tonumber(count) - 1
-  local matches = {}
-  for y = p.top + 2, math.min(#lines, p.top + p.height - 2) do
-    local hit, same_index = song_row(win, lines[y], top + y - 1, p, title, artist, current)
-    if same_index then
-      return hit
-    elseif hit then
-      matches[#matches + 1] = hit
-    end
-  end
-  if #matches == 1 then
-    return matches[1]
-  end
-end
-
--- 只有队列位置、窗格标题或布局变化时才重新查询 tmux
-local function menu_key(lines, width)
-  local headers = {}
-  for i, line in ipairs(lines) do
-    local current, total = line:match(queue_pattern)
-    if current then
-      local titles = {}
-      for name in (lines[i - 1] or ''):gmatch(' %[%d+%] (.-) ') do
-        titles[#titles + 1] = name
-      end
-      headers[#headers + 1] = table.concat({ i, current, total, table.concat(titles, '|'), width }, ':')
-    end
-  end
-  if #headers > 0 then
-    return table.concat(headers, '\n')
-  end
-end
-
 function M.attach(buf)
-  if not require('helper.terminal-images').attach(buf, image_slot) or vim.b[buf].musicfox_marks then
+  if vim.b[buf].musicfox_cover_attached or not require('helper.terminal-images').attach(buf, image_slot) then
     return
   end
-  vim.b[buf].musicfox_marks = true
-  api.nvim_set_hl(0, 'MusicfoxPlaying', { fg = '#EA403F', bold = true, default = true })
+  vim.b[buf].musicfox_cover_attached = true
   -- 只在终端首次连接时检查一次，正常切歌、暂停和重开浮窗都由通用渲染器处理
   vim.defer_fn(function()
     recover_cover(buf)
   end, 600)
-  local pending, old, signature, cache = false, {}, nil, {}
-  local function paint(win, lines, top)
-    local marks = {}
-    for _, p in ipairs(cache) do
-      marks[#marks + 1] = position(win, lines, top, p)
-    end
-    if vim.deep_equal(marks, old) then
-      return
-    end
-    api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-    old = marks
-    for _, m in ipairs(marks) do
-      local style = { end_col = m.last, hl_group = 'MusicfoxPlaying', priority = 210, hl_mode = 'combine' }
-      api.nvim_buf_set_extmark(buf, ns, m.row, m.col, style)
-    end
-  end
-  local function refresh()
-    pending = false
-    if not api.nvim_buf_is_loaded(buf) then
-      return
-    end
-    local win = vim.fn.bufwinid(buf)
-    if win < 0 then
-      return
-    end
-    local info = vim.fn.getwininfo(win)[1]
-    local lines = api.nvim_buf_get_lines(buf, info.topline - 1, info.botline, false)
-    local key = menu_key(lines, info.width)
-    if key ~= signature then
-      -- 查询期间保留缓存，避免高亮闪烁
-      signature, cache = key, key and cache or {}
-      if key then
-        panes(buf, function(found)
-          if signature == key then
-            cache = found
-            refresh()
-          end
-        end)
-      end
-    end
-    if key or #old > 0 then
-      paint(win, lines, info.topline)
-    end
-  end
-  local function schedule()
-    if pending then
-      return
-    end
-    pending = true
-    vim.defer_fn(refresh, 150)
-  end
-  api.nvim_buf_attach(buf, false, { on_lines = schedule })
-  api.nvim_create_autocmd('BufWinEnter', { buf = buf, callback = schedule })
-  schedule()
 end
 return M
