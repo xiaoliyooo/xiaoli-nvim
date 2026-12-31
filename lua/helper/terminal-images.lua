@@ -164,6 +164,9 @@ function M.attach(buf, classify)
     api.nvim_ui_send(kitty.delete(img.id))
     used = used - img.bytes
     images[key] = nil
+    if img.slot then
+      img.slot.current = nil
+    end
     if key == fallback then
       fallback = nil
     end
@@ -179,7 +182,7 @@ function M.attach(buf, classify)
 
   local function render(img)
     local win = vim.fn.bufwinid(buf)
-    if win < 0 then
+    if win < 0 or not img.line then
       return hide(img)
     end
     local info = vim.fn.getwininfo(win)[1]
@@ -206,7 +209,7 @@ function M.attach(buf, classify)
     end
     hide(img)
     if img.slot then
-      img.slot.prepare(buf, row, col, opts, cw, ch)
+      img.slot.prepare(opts, cw, ch)
     end
     api.nvim_ui_send('\0277' .. pos .. kitty.packet(opts, img.id, img.data) .. '\0278')
     img.placed = geometry
@@ -318,8 +321,6 @@ function M.attach(buf, classify)
       data = data,
       bytes = #data,
       order = order,
-      line = cursor[1],
-      col = cursor[2],
       virtual = virtual,
     }
     images[key] = img
@@ -333,6 +334,17 @@ function M.attach(buf, classify)
       end
       drop(oldest)
     end
+    if slot then
+      slot.current = { line = cursor[1], col = cursor[2], width = opts.c }
+      function slot.current.move(line, col)
+        if images[key] == img and (img.line ~= line or img.col ~= col) then
+          img.line, img.col = line, col
+          redraw()
+        end
+      end
+      return slot.locate()
+    end
+    img.line, img.col = cursor[1], cursor[2]
     if not virtual then
       return redraw()
     end
@@ -385,6 +397,9 @@ function M.attach(buf, classify)
     callback = function()
       for _, img in pairs(images) do
         hide(img)
+        if img.slot then
+          img.line, img.col = nil, nil
+        end
       end
     end,
   })

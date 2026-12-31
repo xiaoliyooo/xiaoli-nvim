@@ -59,6 +59,10 @@ local fields = {
   { 'view_tmpfile', '@view_tmpfile' },
   { 'cell_w', 'window_cell_width', number },
   { 'cell_h', 'window_cell_height', number },
+  { 'zoomed', 'window_zoomed_flag', flag },
+  { 'dead', 'pane_dead', flag },
+  { 'input_off', 'pane_input_off', flag },
+  { 'synchronized', 'pane_synchronized', flag },
   { 'title', 'pane_title' },
 }
 local names = {}
@@ -105,11 +109,15 @@ function M.panes(buf, callback)
 end
 
 -- 查询和发送之间进程可能已经退出。让 tmux 再次检查前台程序和复制模式
-function M.reply(id, app, data)
+function M.reply(id, app, data, pane)
   if not id:match('^%%%d+$') or not app:match('^%w+$') then
     return
   end
   local condition = '#{&&:#{==:#{pane_current_command},' .. app .. '},#{==:#{pane_in_mode},0}}'
+  if pane then
+    local size = ('#{==:#{pane_width}x#{pane_height}/#{pane_synchronized},%dx%d/0}'):format(pane.width, pane.height)
+    condition = '#{&&:' .. condition .. ',' .. size .. '}'
+  end
   local bytes = data:gsub('.', function(c)
     return (' %02x'):format(c:byte())
   end)
