@@ -176,7 +176,7 @@ function M.search(agent)
     attach_mappings = function(prompt, map)
       return attach_tabs(prompt, map, dirs)
     end,
-    additional_args = { '--max-columns=300', '--max-columns-preview' },
+    additional_args = { '--fixed-strings', '--max-columns=300', '--max-columns-preview' },
     path_display = function(_, path)
       return (path:gsub('__[^/]*%.md$', ''))
     end,
